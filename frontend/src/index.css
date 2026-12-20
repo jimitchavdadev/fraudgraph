@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+}
