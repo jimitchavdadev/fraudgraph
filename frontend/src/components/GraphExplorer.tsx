@@ -23,19 +23,23 @@ export function GraphExplorer({
   }
 
   const width = 640;
-  const height = 300;
+  const height = 320;
   const cx = width / 2;
   const cy = height / 2;
-  const radius = 108;
 
   const coords: Record<string, { x: number; y: number }> = {};
   const others = subgraph.nodes.filter((n) => n.id !== subgraph.center_id);
   coords[subgraph.center_id] = { x: cx, y: cy };
+  const innerCap = Math.min(12, others.length);
   others.forEach((n, idx) => {
-    const angle = (2 * Math.PI * idx) / Math.max(1, others.length);
+    const isInner = idx < innerCap;
+    const ringCount = isInner ? innerCap : Math.max(1, others.length - innerCap);
+    const ringIdx = isInner ? idx : idx - innerCap;
+    const angle = (2 * Math.PI * ringIdx) / ringCount + (isInner ? 0 : Math.PI / ringCount);
+    const r = isInner ? 86 : 132;
     coords[n.id] = {
-      x: cx + Math.cos(angle) * radius * (n.type === "ACCOUNT" ? 1.05 : 0.78),
-      y: cy + Math.sin(angle) * radius * 0.9,
+      x: cx + Math.cos(angle) * r * (n.type === "ACCOUNT" ? 1.15 : 0.95),
+      y: cy + Math.sin(angle) * r * 0.85,
     };
   });
 
@@ -45,12 +49,14 @@ export function GraphExplorer({
         <span>
           Subgraph Center: <strong className="text-slate-100 font-mono">{subgraph.center_id}</strong>
         </span>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-sky-400" />Account</span>
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" />Device</span>
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-500" />IP</span>
           <span className="text-slate-500">
-            ({subgraph.metrics.node_count} nodes · {subgraph.metrics.edge_count} edges)
+            ({subgraph.metrics.node_count} nodes · {subgraph.metrics.edge_count} edges
+            {subgraph.metrics.truncated ? " · truncated" : ""}
+            {subgraph.metrics.engine ? ` · ${subgraph.metrics.engine}` : ""})
           </span>
         </div>
       </div>
@@ -95,17 +101,17 @@ export function GraphExplorer({
               <circle
                 cx={pos.x}
                 cy={pos.y}
-                r={isCenter ? 16 : 11}
+                r={isCenter ? 15 : 10}
                 fill={color}
                 stroke={node.risk_modifier > 0 ? "#ef4444" : "#0f172a"}
                 strokeWidth={node.risk_modifier > 0 ? 3 : 2}
               />
               <text
                 x={pos.x}
-                y={pos.y + (isCenter ? 28 : 22)}
+                y={pos.y + (isCenter ? 26 : 20)}
                 textAnchor="middle"
                 fill="#e2e8f0"
-                fontSize="10"
+                fontSize="9.5"
                 fontFamily="monospace"
               >
                 {node.id}

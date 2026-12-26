@@ -50,12 +50,15 @@ services:
       NEO4J_PASSWORD: fraudgraph_dev_pass
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_ENABLED: "false"
+      SEED_DEMO_ON_START: "true"
       JWT_SECRET: ${JWT_SECRET:-fraudgraph-dev-jwt-secret-minimum-32-bytes}
       CORS_ORIGINS: http://localhost:3102,http://127.0.0.1:3102
     ports:
       - "8102:8000"
     depends_on:
       postgres:
+        condition: service_healthy
+      neo4j:
         condition: service_healthy
 
   frontend:

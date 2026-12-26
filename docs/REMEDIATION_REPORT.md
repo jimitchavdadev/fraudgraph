@@ -1,0 +1,8 @@
+# Remediation Report — FraudGraph
+
+## Summary of Changes Applied on `audit/remediation`
+1. **Concurrency & Atomicity (P0-1, P1-7):** Added `RLock` in `FraudGraphEngine`, `commit=False` support for atomic `POST /transactions/batch`, `409 Conflict` on mutated duplicate `external_tx_id`, and `db.rollback()` + `graph_engine.rebuild_from_db(db)` on `IntegrityError`.
+2. **Auth & Secrets (P1-1, P1-2, P2-3, P2-4):** Per-user random 16-byte salt PBKDF2-HMAC-SHA256, production JWT length guard, `seed_demo_on_start=False` default, DB-backed `get_current_analyst`, and `/auth/login` rate limiting.
+3. **ML & Graph Accuracy (P1-3, P1-4, P1-6, P1-8, P1-9):** Added `AnomalyScorer.recalibrate_from_db(db)` + wired `is_watchlisted` & `pagerank`; fixed `<=3`-hop cycle off-by-one (`max_return_hops=2`); unified `_merge_cluster` across `old_clusters`; preserved negative `FALSE_POSITIVE` modifiers via `_net_risk_modifier`; deduplicated analyst feedback per case (`uq_feedback_case_analyst`); added `neo4j` healthcheck dependency in `docker-compose.yml` and Cypher read/batch sync in `neo4j_sync.py`.
+4. **Database Integrity & Queries (P2-1, P2-2):** Added `ForeignKey("entities.id")` on `transactions`, `CheckConstraint`s on `amount`, `anomaly_score`, and `status`, `joinedload(FraudCase.transaction)`, and pagination (`limit`/`offset`).
+5. **Frontend Completeness & UX (P1-5, P2-5, P2-6, P2-10, P3-4):** Added `try/catch`, `role="alert"` banners, loading/disabled states, `encodeURIComponent`, sign-out state reset, dynamic status badge, `Batch JSON` ingest, `TransactionFeed` (`GET /transactions`), `Investigate` (`PATCH /cases/{id}`), `Keep Watch`, confidence input, concentric SVG layout, and inline SVG favicon.

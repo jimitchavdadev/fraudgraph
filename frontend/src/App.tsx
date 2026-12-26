@@ -4,43 +4,49 @@ import { clearToken, fgFetch, getToken, setToken } from "./api";
 import { CaseDetailPanel } from "./components/CaseDetailPanel";
 import { GraphExplorer } from "./components/GraphExplorer";
 import { IngestPanel } from "./components/IngestPanel";
-import type { AnalystUser, FraudCase, SubgraphPayload } from "./types";
-
-interface OverviewStats {
-  total_transactions: number;
-  high_risk_alerts: number;
-  open_cases: number;
-  confirmed_fraud_cases: number;
-  graph_nodes: number;
-  graph_edges: number;
-}
+import { LoginView } from "./components/LoginView";
+import { TransactionFeed } from "./components/TransactionFeed";
+import type { AnalystUser, FraudCase, OverviewStats, SubgraphPayload, TransactionRecord } from "./types";
 
 export default function App() {
   const [user, setUser] = useState<AnalystUser | null>(null);
-  const [email, setEmail] = useState("lead@fraudgraph.demo");
-  const [password, setPassword] = useState("DemoPass123!");
+  const [demoMode, setDemoMode] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [workspaceError, setWorkspaceError] = useState("");
   const [overview, setOverview] = useState<OverviewStats | null>(null);
   const [cases, setCases] = useState<FraudCase[]>([]);
+  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [queueTab, setQueueTab] = useState<"cases" | "transactions">("cases");
+  const [minScore, setMinScore] = useState(0);
   const [selectedCase, setSelectedCase] = useState<FraudCase | null>(null);
   const [subgraph, setSubgraph] = useState<SubgraphPayload | null>(null);
 
-  const loadWorkspace = async () => {
-    const [ov, cs] = await Promise.all([
-      fgFetch<OverviewStats>("/overview"),
-      fgFetch<FraudCase[]>("/cases"),
-    ]);
-    setOverview(ov);
-    setCases(cs);
-    const active = selectedCase ? cs.find((c) => c.id === selectedCase.id) || cs[0] : cs[0];
-    if (active) {
-      setSelectedCase(active);
-      const sub = await fgFetch<SubgraphPayload>(`/graph/subgraph/${active.transaction.source_account}?depth=2`);
-      setSubgraph(sub);
+  const loadWorkspace = async (scoreFilter = minScore) => {
+    setWorkspaceError("");
+    try {
+      const [ov, cs, txs] = await Promise.all([
+        fgFetch<OverviewStats>("/overview"),
+        fgFetch<FraudCase[]>("/cases"),
+        fgFetch<TransactionRecord[]>(`/transactions?min_score=${scoreFilter}&limit=50`),
+      ]);
+      setOverview(ov);
+      setCases(cs);
+      setTransactions(txs);
+      const active = selectedCase ? cs.find((c) => c.id === selectedCase.id) || cs[0] : cs[0];
+      if (active) {
+        setSelectedCase(active);
+        const sub = await fgFetch<SubgraphPayload>(`/graph/subgraph/${encodeURIComponent(active.transaction.source_account)}?depth=2`);
+        setSubgraph(sub);
+      }
+    } catch (err) {
+      setWorkspaceError(err instanceof Error ? err.message : "Failed to load workspace data");
     }
   };
 
   useEffect(() => {
+    fgFetch<{ demo_mode?: boolean }>("/health")
+      .then((h) => setDemoMode(Boolean(h.demo_mode)))
+      .catch(() => setDemoMode(false));
     if (!getToken()) return;
     fgFetch<AnalystUser>("/auth/me")
       .then((u) => {
@@ -50,12 +56,12 @@ export default function App() {
       .catch(() => clearToken());
   }, []);
 
-  const signIn = async (demoEmail?: string) => {
+  const signIn = async (email: string, password: string) => {
     setAuthError("");
     try {
       const res = await fgFetch<{ access_token: string; user: AnalystUser }>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email: demoEmail || email, password }),
+        body: JSON.stringify({ email, password }),
       });
       setToken(res.access_token);
       setUser(res.user);
@@ -65,63 +71,54 @@ export default function App() {
     }
   };
 
-  const inspectEntity = async (entityId: string) => {
-    const sub = await fgFetch<SubgraphPayload>(`/graph/subgraph/${encodeURIComponent(entityId)}?depth=2`);
-    setSubgraph(sub);
+  const signOut = () => {
+    clearToken();
+    setUser(null);
+    setOverview(null);
+    setCases([]);
+    setTransactions([]);
+    setSelectedCase(null);
+    setSubgraph(null);
+    setAuthError("");
+    setWorkspaceError("");
   };
 
-  if (!user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950 px-4">
-        <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-7 space-y-5">
-          <div className="flex items-center gap-2.5">
-            <Network className="w-7 h-7 text-rose-500" />
-            <div>
-              <h1 className="text-xl font-semibold text-white">FraudGraph</h1>
-              <p className="text-xs text-slate-400">Graph Anomaly & Financial Investigation Workbench</p>
-            </div>
-          </div>
-          {authError && <div role="alert" className="text-xs text-rose-400">{authError}</div>}
-          <div className="space-y-3">
-            <input aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded text-white" />
-            <input aria-label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded text-white" />
-            <button type="button" onClick={() => signIn()} className="w-full py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium rounded">
-              Sign In
-            </button>
-          </div>
-          <div className="pt-3 border-t border-slate-800 grid grid-cols-3 gap-2">
-            {["lead@fraudgraph.demo", "analyst@fraudgraph.demo", "reviewer@fraudgraph.demo"].map((e) => (
-              <button key={e} type="button" onClick={() => signIn(e)} className="px-2 py-1.5 text-[11px] bg-slate-950 border border-slate-700 rounded text-slate-300 hover:text-white">
-                {e.split("@")[0].toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const inspectEntity = async (entityId: string) => {
+    setWorkspaceError("");
+    try {
+      const sub = await fgFetch<SubgraphPayload>(`/graph/subgraph/${encodeURIComponent(entityId)}?depth=2`);
+      setSubgraph(sub);
+    } catch (err) {
+      setWorkspaceError(err instanceof Error ? err.message : "Failed to load entity subgraph");
+    }
+  };
+
+  if (!user) return <LoginView demoMode={demoMode} authError={authError} onSignIn={signIn} />;
 
   const canInvestigate = user.role !== "VIEWER";
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 bg-slate-900/90 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Network className="w-5 h-5 text-rose-500" />
           <span className="font-semibold text-white">FraudGraph</span>
-          <span className="text-xs px-2 py-0.5 rounded bg-amber-950/70 border border-amber-700 text-amber-300">
-            Demo Ring Dataset Active
-          </span>
+          {overview && (
+            <span className={`text-xs px-2 py-0.5 rounded border ${overview.demo_mode ? "bg-amber-950/70 border-amber-700 text-amber-300" : "bg-emerald-950/70 border-emerald-700 text-emerald-300"}`}>
+              {overview.demo_mode ? "Demo Dataset" : "Live Workspace"} · {overview.neo4j_connected ? "Neo4j+NX" : "NetworkX"} · ML:{overview.ml_model_source}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3 text-xs">
           <span className="text-slate-300">{user.email} ({user.role})</span>
-          <button type="button" onClick={() => { clearToken(); setUser(null); }} className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-700 rounded text-slate-300 hover:text-white">
+          <button type="button" onClick={signOut} className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-700 rounded text-slate-300 hover:text-white">
             <LogOut className="w-3.5 h-3.5" /> Sign Out
           </button>
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto p-6 space-y-6">
+        {workspaceError && <div role="alert" className="p-3 rounded-lg border border-rose-800 bg-rose-950/60 text-xs text-rose-300">{workspaceError}</div>}
         {overview && (
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <Stat label="Transactions" val={overview.total_transactions} />
@@ -132,38 +129,44 @@ export default function App() {
           </div>
         )}
 
-        {canInvestigate && <IngestPanel onIngested={loadWorkspace} />}
+        {canInvestigate && <IngestPanel onIngested={() => loadWorkspace()} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <section className="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2 max-h-[620px] overflow-y-auto">
-            <h2 className="text-sm font-semibold text-white mb-2">Alert & Case Queue ({cases.length})</h2>
-            {cases.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  setSelectedCase(c);
-                  inspectEntity(c.transaction.source_account);
-                }}
-                className={`w-full text-left p-3 rounded-lg border transition ${
-                  selectedCase?.id === c.id ? "border-rose-500 bg-slate-800/80" : "border-slate-800 bg-slate-950/60 hover:bg-slate-900"
-                }`}
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono text-rose-400 font-semibold">Score {c.transaction.anomaly_score}</span>
-                  <span className="text-slate-400">{c.status}</span>
-                </div>
-                <div className="text-xs font-medium text-slate-100 mt-1 truncate">{c.title}</div>
-                <div className="text-[11px] text-slate-400 mt-0.5 num-tabular">
-                  ${c.transaction.amount.toLocaleString()} · {c.transaction.device_id}
-                </div>
+            <div className="flex gap-1.5 mb-2">
+              <button type="button" onClick={() => setQueueTab("cases")} className={`px-2.5 py-1 text-xs rounded font-medium ${queueTab === "cases" ? "bg-rose-600 text-white" : "bg-slate-950 text-slate-400"}`}>
+                Cases ({cases.length})
               </button>
-            ))}
+              <button type="button" onClick={() => setQueueTab("transactions")} className={`px-2.5 py-1 text-xs rounded font-medium ${queueTab === "transactions" ? "bg-rose-600 text-white" : "bg-slate-950 text-slate-400"}`}>
+                Transactions ({transactions.length})
+              </button>
+            </div>
+            {queueTab === "cases" ? (
+              cases.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => { setSelectedCase(c); inspectEntity(c.transaction.source_account); }}
+                  className={`w-full text-left p-3 rounded-lg border transition ${selectedCase?.id === c.id ? "border-rose-500 bg-slate-800/80" : "border-slate-800 bg-slate-950/60 hover:bg-slate-900"}`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-rose-400 font-semibold">Score {c.transaction.anomaly_score}</span>
+                    <span className="text-slate-400">{c.status}</span>
+                  </div>
+                  <div className="text-xs font-medium text-slate-100 mt-1 truncate">{c.title}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5 num-tabular">
+                    {c.transaction.currency} {c.transaction.amount.toLocaleString()} · {c.transaction.device_id}
+                  </div>
+                </button>
+              ))
+            ) : (
+              <TransactionFeed transactions={transactions} minScore={minScore} onMinScoreChange={(v) => { setMinScore(v); loadWorkspace(v); }} onSelectAccount={inspectEntity} />
+            )}
           </section>
 
           <section className="lg:col-span-7 space-y-4">
             <GraphExplorer subgraph={subgraph} onSelectEntity={inspectEntity} />
-            <CaseDetailPanel fraudCase={selectedCase} canInvestigate={canInvestigate} onUpdated={loadWorkspace} />
+            <CaseDetailPanel fraudCase={selectedCase} analystEmail={user.email} canInvestigate={canInvestigate} onUpdated={() => loadWorkspace()} />
           </section>
         </div>
       </main>
