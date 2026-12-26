@@ -4,6 +4,18 @@ export interface AnalystUser {
   role: "LEAD_ANALYST" | "ANALYST" | "VIEWER";
 }
 
+export interface OverviewStats {
+  total_transactions: number;
+  high_risk_alerts: number;
+  open_cases: number;
+  confirmed_fraud_cases: number;
+  graph_nodes: number;
+  graph_edges: number;
+  neo4j_connected: boolean;
+  demo_mode: boolean;
+  ml_model_source: string;
+}
+
 export interface ExplainableFactor {
   signal: string;
   contribution: number;
@@ -25,6 +37,7 @@ export interface TransactionRecord {
   risk_band: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
   explanation: {
     ml_component?: number;
+    ml_model_source?: string;
     graph_signals?: Record<string, unknown>;
     factors?: ExplainableFactor[];
   };
@@ -47,5 +60,11 @@ export interface SubgraphPayload {
   center_id: string;
   nodes: Array<{ id: string; type: string; label: string; cluster_id: string; risk_modifier: number }>;
   edges: Array<{ source: string; target: string; relation: string; weight: number; label: string }>;
-  metrics: { node_count: number; edge_count: number; neo4j_connected: boolean };
+  metrics: {
+    node_count: number;
+    edge_count: number;
+    truncated?: boolean;
+    neo4j_connected: boolean;
+    engine?: string;
+  };
 }

@@ -1,23 +1,61 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
+import ipaddress
+import math
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+CaseStatus = Literal["OPEN", "INVESTIGATING", "CONFIRMED_FRAUD", "FALSE_POSITIVE"]
+FeedbackLabel = Literal["CONFIRMED_FRAUD", "FALSE_POSITIVE", "SUSPICIOUS_KEEP_WATCH"]
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=3, max_length=160)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class TransactionIngestIn(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     external_tx_id: str = Field(min_length=2, max_length=80)
     source_account: str = Field(min_length=2, max_length=80)
     target_account: str = Field(min_length=2, max_length=80)
     device_id: str = Field(min_length=2, max_length=80)
     ip_address: str = Field(min_length=3, max_length=64)
-    merchant_category: str = "P2P_TRANSFER"
-    amount: float = Field(gt=0)
-    currency: str = "USD"
+    merchant_category: str = Field(default="P2P_TRANSFER", min_length=2, max_length=64)
+    amount: float = Field(gt=0, le=1_000_000_000)
+    currency: str = Field(default="USD", min_length=3, max_length=8)
     occurred_at: datetime | None = None
     is_demo: bool = False
+
+    @field_validator("external_tx_id", "source_account", "target_account", "device_id", "merchant_category")
+    @classmethod
+    def _strip_non_blank(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Identifier cannot be blank or shorter than 2 characters")
+        return cleaned
+
+    @field_validator("ip_address")
+    @classmethod
+    def _valid_ip(cls, v: str) -> str:
+        cleaned = v.strip()
+        ipaddress.ip_address(cleaned)
+        return cleaned
+
+    @field_validator("currency")
+    @classmethod
+    def _valid_currency(cls, v: str) -> str:
+        cleaned = v.strip().upper()
+        if not cleaned.isalpha() or len(cleaned) < 3:
+            raise ValueError("Currency must be a valid alphabetic code")
+        return cleaned
+
+    @field_validator("amount")
+    @classmethod
+    def _finite_amount(cls, v: float) -> float:
+        if not math.isfinite(v) or v <= 0:
+            raise ValueError("Amount must be a finite positive number")
+        return v
 
 
 class BatchIngestIn(BaseModel):
@@ -48,15 +86,17 @@ class TransactionOut(BaseModel):
 
 
 class CaseUpdateIn(BaseModel):
-    status: str = Field(pattern="^(OPEN|INVESTIGATING|CONFIRMED_FRAUD|FALSE_POSITIVE)$")
-    assigned_to: str | None = None
-    resolution_note: str = ""
+    status: CaseStatus
+    assigned_to: str | None = Field(default=None, max_length=160)
+    resolution_note: str = Field(default="", max_length=2000)
 
 
 class FeedbackIn(BaseModel):
-    label: str = Field(pattern="^(CONFIRMED_FRAUD|FALSE_POSITIVE|SUSPICIOUS_KEEP_WATCH)$")
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    label: FeedbackLabel
     confidence: float = Field(default=1.0, ge=0.1, le=1.0)
-    notes: str = ""
+    notes: str = Field(default="", max_length=2000)
 
 
 class GraphNodeOut(BaseModel):

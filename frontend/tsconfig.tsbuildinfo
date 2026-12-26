@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/CaseDetailPanel.tsx","./src/components/GraphExplorer.tsx","./src/components/IngestPanel.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/CaseDetailPanel.tsx","./src/components/GraphExplorer.tsx","./src/components/IngestPanel.tsx","./src/components/LoginView.tsx","./src/components/TransactionFeed.tsx"],"version":"5.9.3"}
